@@ -39,6 +39,8 @@ p{line-height:1.5;word-break:keep-all}
 .control-keys button:disabled{opacity:.45;filter:none;cursor:default}
 .control-hint{font-size:16px;color:#dfd7ce;margin:8px 0 1px}
 .touch-hint{display:none}
+.game-credit{display:flex;justify-content:center;flex-wrap:wrap;gap:4px 18px;padding:13px 8px 0;text-align:center;color:#e0d9da;font:16px/1.4 system-ui,sans-serif}
+body[data-game="western"]:is([data-phase="playing"],[data-phase="paused"]) .game-credit{display:none}
 dialog{width:min(540px,calc(100% - 24px));max-height:calc(100dvh - 28px);overflow:auto;padding:22px;color:inherit;background:#241e31;border:1px solid var(--edge);border-radius:8px}
 dialog::backdrop{background:#100d1ad8}
 @media (pointer:coarse), (max-width:700px){
