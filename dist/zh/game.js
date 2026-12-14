@@ -5,9 +5,15 @@ const get = id => document.getElementById(id);
 const field = get('field');
 const ctx = field.getContext('2d');
 const audio = createAudio();
-const game = modes[document.body.dataset.game];
-const storageKey = `arcade-best-${document.body.dataset.game}`;
+const mode = document.body.dataset.game;
+const game = modes[mode];
+const storageKey = `arcade-best-${mode}`;
 const locale = document.documentElement.lang;
+const portrait = matchMedia('(max-width: 700px) and (orientation: portrait)');
+const sceneWidth = 960;
+const sceneHeight = 540;
+let viewLeft = 0;
+let down;
 const background = new Image();
 const prop = new Image();
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -24,6 +30,15 @@ let muted = false;
 let timer;
 try { best = Number(localStorage.getItem(storageKey)) || 0; } catch {}
 
+function fitField() {
+  const width = portrait.matches ? game.portraitWidth : sceneWidth;
+  viewLeft = (sceneWidth - width) / 2;
+  field.width = width;
+  field.style.setProperty('--field-ratio', `${width} / ${sceneHeight}`);
+  state.bounds = [viewLeft, viewLeft + width];
+  down = null;
+}
+
 function hud() {
   const labels = [...game.hud(state), ['最高纪录', best]];
   const value = labels.map(([key, n]) => `<span>${key} <b>${typeof n === 'number' ? n.toLocaleString(locale) : n}</b></span>`).join('');
@@ -32,8 +47,12 @@ function hud() {
 
 function show(next, heading, summary, button) {
   phase = next;
+  document.body.dataset.phase = phase;
   get('overlay').hidden = phase === 'playing';
-  get('heading').textContent = heading;
+  const titleHeading = get('heading');
+  titleHeading.textContent = heading;
+  if (heading === title) titleHeading.setAttribute('lang', 'en');
+  else titleHeading.removeAttribute('lang');
   get('summary').textContent = summary;
   get('start').textContent = button;
   audio.playing(phase === 'playing');
@@ -42,9 +61,11 @@ function show(next, heading, summary, button) {
 function start() {
   if (phase !== 'paused') {
     state = game.reset();
+    fitField();
     get('notice').hidden = true;
   }
   show('playing', title, description, '开始游戏');
+  if (portrait.matches) window.scrollTo(0,0);
   audio.unlock();
   audio.effect('ui');
   field.focus({ preventScroll:true });
@@ -52,10 +73,16 @@ function start() {
 }
 
 function pause() {
-  if (phase === 'playing') show('paused', '暂停', game.help, '继续');
+  if (phase === 'playing') {
+    down = null;
+    clearHeld();
+    show('paused', '暂停', '', '继续');
+    get('start').focus({ preventScroll:true });
+  }
 }
 
 function finish() {
+  clearHeld();
   if (state.score > best) {
     best = state.score;
     try { localStorage.setItem(storageKey, String(best)); } catch {}
@@ -81,11 +108,48 @@ function command(action, point) {
 }
 
 get('instructions').textContent = game.help;
-get('controls').innerHTML = `<span>${game.hint}</span>` + [...game.controls, ['pause', '暂停']].map(([action, name]) => `<button data-action="${action}" type="button">${name}</button>`).join('');
-get('controls').addEventListener('click', event => {
+const controlIcons = { left:'◀', right:'▶', zoom:'⊕', tag:'◎', bounce:'↑', moveLeft:'◀', moveRight:'▶', boost:'↑', hint:'!', pause:'Ⅱ' };
+const controlButtons = [...game.controls, ['pause', '暂停']].map(([action, name]) =>
+  `<button data-action="${action}" type="button"><span aria-hidden="true">${controlIcons[action]}</span>${name}</button>`).join('');
+const controls = get('controls');
+controls.innerHTML = `<div class="control-keys">${controlButtons}</div><p class="control-hint"><span class="keyboard-hint">${game.hint}</span><span class="touch-hint">${game.touchHint}</span></p>`;
+const hintButton = controls.querySelector('[data-action="hint"]');
+const held = new Map();
+const isHold = action => action === 'moveLeft' || action === 'moveRight' || action === 'boost';
+function hold(source, action) {
+  if (held.has(source)) return;
+  held.set(source,action);
+  command(action);
+}
+function release(source) {
+  const action = held.get(source);
+  if (!action) return;
+  held.delete(source);
+  if (![...held.values()].includes(action)) command(`${action}Up`);
+}
+function clearHeld() {
+  for (const source of held.keys()) release(source);
+}
+controls.addEventListener('click', event => {
   const button = event.target.closest('[data-action]');
-  if (button) command(button.dataset.action);
+  if (!button) return;
+  const action = button.dataset.action;
+  if (isHold(action)) {
+    if (event.detail === 0) command(`${action}Pulse`);
+  } else {
+    command(action);
+    if (action === 'hint' && state.hintUsed) button.disabled = true;
+  }
 });
+controls.addEventListener('pointerdown',event => {
+  const button = event.target.closest('[data-action]');
+  if (event.button !== 0 || phase !== 'playing' || !isHold(button?.dataset.action)) return;
+  button.setPointerCapture(event.pointerId);
+  hold(event.pointerId,button.dataset.action);
+});
+for (const type of ['pointerup','pointercancel','lostpointercapture']) {
+  controls.addEventListener(type,event => release(event.pointerId));
+}
 get('start').addEventListener('click', start);
 get('guide-button').addEventListener('click', () => { pause(); guide.showModal(); });
 get('sound').addEventListener('click', () => {
@@ -106,17 +170,19 @@ document.addEventListener('keydown', event => {
   const action = game.keys[event.code];
   if (phase !== 'playing' || !action || (event.code === 'Space' && event.target.closest('button'))) return;
   event.preventDefault();
-  if (!event.repeat || action.startsWith('pan')) command(action);
+  if (isHold(action)) hold(event.code,action);
+  else if (!event.repeat || action.startsWith('pan')) command(action);
 });
+document.addEventListener('keyup',event => release(event.code));
+window.addEventListener('blur',clearHeld);
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 function point(event) {
   const box = field.getBoundingClientRect();
-  const scale = Math.min(box.width / 960, box.height / 540);
-  const dx = (box.width - 960 * scale) / 2;
-  const dy = (box.height - 540 * scale) / 2;
-  return { x:(event.clientX-box.left-dx)/scale, y:(event.clientY-box.top-dy)/scale };
+  const scale = Math.min(box.width / field.width, box.height / sceneHeight);
+  const dx = (box.width - field.width * scale) / 2;
+  const dy = (box.height - sceneHeight * scale) / 2;
+  return { x:viewLeft+(event.clientX-box.left-dx)/scale, y:(event.clientY-box.top-dy)/scale };
 }
-let down;
 field.addEventListener('pointerdown', event => {
   if (event.button !== 0 || down || phase !== 'playing') return;
   const at = point(event);
@@ -135,7 +201,7 @@ field.addEventListener('pointermove', event => {
 field.addEventListener('pointerup', event => {
   if (down?.id !== event.pointerId) return;
   const at = point(event);
-  command(down.moved ? 'swipe' : 'tap',{ ...at, dx:at.x-down.startX, dy:at.y-down.startY });
+  command(down.moved ? 'swipe' : 'tap',{ ...at, dx:at.x-down.startX, dy:at.y-down.startY, touch:event.pointerType === 'touch' });
   down = null;
 });
 for (const event of ['pointercancel','lostpointercapture']) field.addEventListener(event,()=>{down=null;});
@@ -150,12 +216,17 @@ function frame(now) {
   last = now;
   if (phase === 'playing') {
     game.update(state,dt,notify);
+    if (hintButton) hintButton.disabled = state.hintUsed;
     if (state.ended) finish();
     hud();
   }
-  ctx.clearRect(0,0,960,540);
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.clearRect(0,0,field.width,sceneHeight);
+  ctx.translate(-viewLeft,0);
   game.draw(ctx,state,background,prop,reduced);
   requestAnimationFrame(frame);
 }
+portrait.addEventListener('change', fitField);
+fitField();
 hud();
 requestAnimationFrame(frame);

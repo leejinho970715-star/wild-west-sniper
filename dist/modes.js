@@ -11,9 +11,6 @@ function polygon(ctx,color,points){
   for(const point of points.slice(1))ctx.lineTo(...point);
   ctx.closePath();ctx.fill();
 }
-function text(ctx,value,x,y,color='#fff1cf'){
-  ctx.fillStyle=color;ctx.textAlign='center';ctx.font='bold 22px monospace';ctx.fillText(value,x,y);
-}
 function racePoint(lane,z){
   const p=1-z;
   return {x:480+lane*(22+124*p*p), y:230+270*p*p, size:18+72*p*p};
@@ -22,23 +19,31 @@ function raceMove(state,dir){
   state.lane=clamp(state.lane+dir,-1,1);
 }
 const race={
-  help:'방향키 또는 A/D로 차선을 바꿉니다. 모바일에서는 좌우 버튼을 누르거나 화면을 밀어 이동하세요. 앞차와 바리케이드를 피해 최대한 멀리 달리세요.',
-  hint:'← → 차선 이동 · 장애물 피하기',
-  controls:[['left','왼쪽'],['right','오른쪽']],
-  keys:{ArrowLeft:'left',ArrowRight:'right',KeyA:'left',KeyD:'right'},
-  reset:()=>({lane:0,x:0,t:0,spawn:.7,distance:0,score:0,objects:[],ended:false}),
-  hud:s=>[['거리',s.score+' m'],['속도',Math.floor(125+s.t*3)+' km/h']],
+  portraitWidth:500,
+  help:'차는 자동으로 전진합니다. 좌우 방향키 또는 A/D로 차선을 바꾸고, 위쪽 화살표를 길게 눌러 가속하세요. 모바일에서는 좌우 버튼이나 스와이프로 이동하고 가속 버튼을 길게 누르세요.',
+  hint:'← → 차선 이동 · ↑ 길게 눌러 가속',
+  touchHint:'좌우로 차선 이동 · 가속 버튼 길게 누르기',
+  controls:[['left','왼쪽'],['right','오른쪽'],['boost','가속']],
+  keys:{ArrowLeft:'left',ArrowRight:'right',KeyA:'left',KeyD:'right',ArrowUp:'boost',KeyW:'boost'},
+  reset:()=>({lane:0,x:0,t:0,spawn:.7,distance:0,score:0,pace:0,boost:false,boostPulse:0,objects:[],ended:false}),
+  hud:s=>[['거리',s.score+' m'],['속도',Math.floor(125+Math.min(125,s.t*3)+s.pace*77)+' km/h']],
   input(s,action,point){
     if(action==='left'||action==='right')raceMove(s,action==='left'?-1:1);
     if(action==='swipe'&&Math.abs(point.dx)>23)raceMove(s,Math.sign(point.dx));
     if(action==='tap')raceMove(s,point.x<W/2?-1:1);
+    if(action==='boost')s.boost=true;
+    if(action==='boostUp')s.boost=false;
+    if(action==='boostPulse')s.boostPulse=.55;
   },
   update(s,dt,notice){
     s.t+=dt;
     s.x+=(s.lane-s.x)*Math.min(1,dt*13);
-    s.distance+=dt*(52+Math.min(80,s.t*1.8));
+    s.boostPulse=Math.max(0,s.boostPulse-dt);
+    s.pace+=((s.boost||s.boostPulse>0?1:0)-s.pace)*Math.min(1,dt*4.5);
+    const multiplier=1+s.pace*.6;
+    s.distance+=dt*(52+Math.min(80,s.t*1.8))*multiplier;
     s.score=Math.floor(s.distance);
-    s.spawn-=dt;
+    s.spawn-=dt*(1+s.pace*.26);
     if(s.spawn<=0){
       const open=Math.floor(Math.random()*3)-1;
       const lanes=[-1,0,1].filter(lane=>lane!==open);
@@ -47,7 +52,7 @@ const race={
       for(const lane of lanes.slice(0,count))s.objects.push({lane,z:1,kind:Math.random()<.5?'car':'barrier'});
       s.spawn=Math.max(.53,1.26-s.t*.015);
     }
-    const speed=Math.min(.81,.42+s.t*.012);
+    const speed=Math.min(.81,.42+s.t*.012)*multiplier;
     for(const object of s.objects){
       const old=object.z;
       object.z-=dt*speed;
@@ -57,15 +62,26 @@ const race={
     }
     s.objects=s.objects.filter(object=>object.z>-.18);
   },
-  draw(ctx,s,img){
+  draw(ctx,s,img,_,reduced){
+    ctx.save();
+    const push=reduced?0:s.pace*.085;
+    ctx.translate(W/2,H*.42);
+    ctx.scale(1+push,1+push);
+    ctx.translate(-W/2,-H*.42);
     art(ctx,img);
+    ctx.restore();
     polygon(ctx,'#181b32db',[[442,224],[518,224],[776,540],[184,540]]);
     for(const side of [-1,1]){
       polygon(ctx,side===-1?'#45eafa':'#fb6da8',[[480+side*37,224],[480+side*40,224],[480+side*303,540],[480+side*293,540]]);
       for(let i=0;i<13;i++){
-        const z=(i/13-(s.distance*.0014)%1+1)%1;
+        const z=(i/13-(s.distance*.0026)%1+1)%1;
         const near=racePoint(side*.5,z),far=racePoint(side*.5,Math.min(1,z+.042));
         polygon(ctx,'#c5dafa7a',[[far.x-1,far.y],[far.x+1,far.y],[near.x+3,near.y],[near.x-3,near.y]]);
+      }
+      for(let i=0;i<9;i++){
+        const z=(i/9-(s.distance*.0026)%1+1)%1;
+        const near=racePoint(side*1.86,z),far=racePoint(side*1.86,Math.min(1,z+.024+s.pace*.05));
+        polygon(ctx,side===-1?'#6af7f4d0':'#ff81bed0',[[far.x-2,far.y],[far.x+2,far.y],[near.x+4,near.y],[near.x-4,near.y]]);
       }
     }
     for(const obstacle of [...s.objects].sort((a,b)=>b.z-a.z)){
@@ -97,26 +113,39 @@ function challenge(stage){
   return active;
 }
 function westernAim(s,action,point){
-  if(point&&action==='hover'){s.x=clamp(point.x,0,W);s.y=clamp(point.y,0,H);}
-  if(point&&action==='drag'&&s.zoom){s.x=clamp(s.x+point.dx,0,W);s.y=clamp(s.y+point.dy,0,H);}
+  const [left,right]=s.bounds??[0,W];
+  if(point&&action==='hover'){s.x=clamp(point.x,left,right);s.y=clamp(point.y,0,H);}
+  if(point&&action==='drag'&&s.zoom){s.x=clamp(s.x+point.dx,left,right);s.y=clamp(s.y+point.dy,0,H);}
   const move={panL:[-13,0],panR:[13,0],panU:[0,-13],panD:[0,13]}[action];
-  if(move){s.x=clamp(s.x+move[0],0,W);s.y=clamp(s.y+move[1],0,H);}
+  if(move){s.x=clamp(s.x+move[0],left,right);s.y=clamp(s.y+move[1],0,H);}
 }
 const western={
+  portraitWidth:700,
   prop:'clockwork.png',
-  help:'배경에 섞인 태엽 무법자를 찾으세요. Z 또는 확대 버튼으로 조준경을 켜고, 마우스·방향키나 터치 드래그로 탐색하세요. 클릭, 스페이스바 또는 태그 버튼으로 태그합니다. 시간이 끝나면 게임 오버입니다.',
+  help:'배경에 섞인 태엽 무법자를 찾으세요. Z 또는 확대 버튼으로 조준경을 켜고, 마우스·방향키나 터치 드래그로 탐색하세요. 클릭, 스페이스바 또는 태그 버튼으로 태그합니다. H 또는 힌트 버튼은 한 판에 한 번, 1초 동안 표적 근처를 표시합니다. 시간이 끝나면 게임 오버입니다.',
   hint:'Z 확대 · 클릭 또는 SPACE 태그 · 터치 드래그 탐색',
-  controls:[['zoom','확대'],['tag','태그']],
-  keys:{KeyZ:'zoom',Space:'tag',ArrowLeft:'panL',ArrowRight:'panR',ArrowUp:'panU',ArrowDown:'panD'},
-  reset:()=>({stage:1,time:35,between:0,targets:challenge(1),x:480,y:270,zoom:0,score:0,ended:false,won:false}),
+  touchHint:'확대 버튼을 누른 뒤 화면을 끌어 찾고, 태그 버튼을 누르세요.',
+  controls:[['zoom','확대'],['tag','태그'],['hint','힌트']],
+  keys:{KeyZ:'zoom',KeyH:'hint',Space:'tag',ArrowLeft:'panL',ArrowRight:'panR',ArrowUp:'panU',ArrowDown:'panD'},
+  reset:()=>({stage:1,time:35,between:0,targets:challenge(1),x:480,y:270,zoom:0,score:0,hintUsed:false,hint:null,ended:false,won:false}),
   hud:s=>[['단계',s.stage+' / 5'],['남은 시간',Math.ceil(s.time)+'s'],['남은 대상',s.targets.filter(t=>!t.tagged).length],['점수',s.score]],
   input(s,action,point,notice){
     westernAim(s,action,point);
+    const [left,right]=s.bounds??[0,W];
+    if(action==='hint'){
+      const target=s.targets.find(entry=>!entry.tagged);
+      if(!s.hintUsed&&target){
+        s.hintUsed=true;
+        s.hint={x:target.x+18,y:target.y-12,until:performance.now()+1000};
+        notice('','ui');
+      }
+      return;
+    }
     if(action==='zoom'){s.zoom=s.zoom?0:3.35;return;}
     if(s.between||!['tap','tag'].includes(action))return;
-    if(!s.zoom){ if(point){s.x=clamp(point.x,0,W);s.y=clamp(point.y,0,H);} s.zoom=3.35; return; }
+    if(!s.zoom){ if(point){s.x=clamp(point.x,left,right);s.y=clamp(point.y,0,H);} s.zoom=3.35; return; }
     if(point&&Math.hypot(point.x-s.x,point.y-s.y)>158){
-      s.x=clamp(point.x,0,W);s.y=clamp(point.y,0,H);return;
+      s.x=clamp(point.x,left,right);s.y=clamp(point.y,0,H);return;
     }
     const x=point?s.x+(point.x-s.x)/s.zoom:s.x;
     const y=point?s.y+(point.y-s.y)/s.zoom:s.y;
@@ -147,7 +176,7 @@ const western={
       }
     };
     drawScene();
-    if(!s.zoom)return;
+    if(s.zoom){
     const radius=158;
     ctx.fillStyle='#1a1021ba';ctx.fillRect(0,0,W,H);
     ctx.save();ctx.beginPath();ctx.arc(s.x,s.y,radius,0,Math.PI*2);ctx.clip();
@@ -158,47 +187,129 @@ const western={
     ctx.beginPath();
     ctx.moveTo(s.x-30,s.y);ctx.lineTo(s.x+30,s.y);
     ctx.moveTo(s.x,s.y-30);ctx.lineTo(s.x,s.y+30);ctx.stroke();
+    }
+    if(s.hint&&performance.now()<s.hint.until){
+      ctx.save();
+      ctx.strokeStyle='#ff343c';ctx.shadowColor='#ff2020';ctx.shadowBlur=9;ctx.lineWidth=6;
+      ctx.beginPath();ctx.arc(s.hint.x,s.hint.y,45,0,Math.PI*2);ctx.stroke();
+      ctx.restore();
+    }
   },
 };
 
+const platformLayouts=[
+  [[0,172,420],[213,150,389],[414,143,353],[613,145,318],[816,155,280]],
+  [[0,166,418],[220,135,375],[416,126,326],[609,126,285],[815,127,248],[1011,150,216]],
+  [[0,158,422],[218,116,391],[403,113,343],[592,110,306],[783,106,265],[986,112,221],[1180,148,185]],
+  [[0,155,420],[232,105,384],[414,109,336],[617,101,293],[810,96,250],[1010,102,208],[1195,97,165],[1385,146,142]],
+  [[0,149,425],[222,102,380],[421,96,331],[616,100,287],[819,87,239],[1015,90,203],[1215,88,166],[1410,85,124],[1600,141,102]],
+];
+function loadDribbleLevel(s,level){
+  const pads=platformLayouts[level-1].map(([x,w,y])=>({x,w,y}));
+  const r=26;
+  return Object.assign(s,{level,pads,r,x:76,y:pads[0].y-r,vy:0,left:false,right:false,pulse:0,direction:0,ground:0,visited:0,airJump:true,camera:0,transition:0,glow:0});
+}
+function dribbleCamera(s){
+  const [left,right]=s.bounds??[0,W];
+  const view=right-left;
+  const end=s.pads.at(-1);
+  return clamp(s.x-view*.26,0,Math.max(0,end.x+end.w+62-view));
+}
 function bounce(s,point,notice){
-  if(point&&Math.hypot(point.x-s.x,point.y-s.y)>s.r+14)return;
-  s.vy=-Math.min(495,354+s.score*3.4);
-  if(point)s.vx=clamp(s.vx+(s.x-point.x)*4.6,-390,390);
-  s.score++;s.glow=.23;
-  notice('',s.score%10===0?'gold':'hedgehog');
+  const viewLeft=s.bounds?.[0]??0;
+  if(point&&Math.hypot(point.x-viewLeft+s.camera-s.x,point.y-s.y)>s.r+(point.touch?28:14))return;
+  if(s.ground===null&&!s.airJump)return;
+  if(s.ground===null)s.airJump=false;
+  s.ground=null;
+  s.vy=-390;
+  s.glow=.23;
+  notice('','hedgehog');
 }
 const dribble={
-  help:'황금 공을 클릭하거나 탭해 튕기세요. PC에서는 스페이스바, 모바일에서는 튕기기 버튼도 사용할 수 있습니다. 공이 한 번이라도 마그마에 닿으면 게임이 끝납니다.',
-  hint:'황금 공 클릭 · 탭 · SPACE',
-  controls:[['bounce','튕기기']],
-  keys:{Space:'bounce'},
-  reset:()=>({x:480,y:141,vx:122,vy:27,r:32,score:0,glow:0,t:0,ended:false}),
-  hud:s=>[['드리블',s.score],['시간',Math.floor(s.t)+'s']],
-  input(s,action,point,notice){if(action==='tap'||action==='bounce')bounce(s,action==='tap'?point:null,notice);},
+  portraitWidth:540,
+  prop:'platform.png',
+  help:'좌우 방향키나 이동 버튼을 길게 눌러 공을 움직이세요. 스페이스바, 공 탭 또는 튕기기 버튼으로 점프합니다. 공중에서 한 번 더 튕길 수 있어요. 발판을 오르며 마지막 깃발에 착지하면 다음 단계로 넘어갑니다. 마그마에 닿으면 게임이 끝납니다.',
+  hint:'← → 이동 · SPACE 튕기기 · 공중에서 한 번 더',
+  touchHint:'좌우 버튼을 길게 눌러 이동하고, 튕기기 버튼으로 발판을 오르세요.',
+  controls:[['moveLeft','왼쪽'],['bounce','튕기기'],['moveRight','오른쪽']],
+  keys:{ArrowLeft:'moveLeft',ArrowRight:'moveRight',KeyA:'moveLeft',KeyD:'moveRight',Space:'bounce',ArrowUp:'bounce'},
+  reset:()=>loadDribbleLevel({score:0,t:0,ended:false,won:false},1),
+  hud:s=>[['단계',s.level+' / 5'],['점수',s.score]],
+  input(s,action,point,notice){
+    if(action==='moveLeftUp')s.left=false;
+    if(action==='moveRightUp')s.right=false;
+    if(s.transition)return;
+    if(action==='moveLeft')s.left=true;
+    if(action==='moveRight')s.right=true;
+    if(action==='moveLeftPulse'||action==='moveRightPulse'){s.direction=action==='moveLeftPulse'?-1:1;s.pulse=.18;}
+    if(action==='tap'||action==='bounce')bounce(s,action==='tap'?point:null,notice);
+  },
   update(s,dt,notice){
     s.t+=dt;s.glow=Math.max(0,s.glow-dt);
-    s.vy+=dt*Math.min(1040,585+s.score*17);
-    s.x+=s.vx*dt;s.y+=s.vy*dt;
-    if(s.x<s.r||s.x>W-s.r){s.x=clamp(s.x,s.r,W-s.r);s.vx*=-1;}
-    if(s.y<s.r){s.y=s.r;s.vy=Math.max(22,Math.abs(s.vy)*.36);}
-    if(s.y+s.r>=467){s.ended=true;notice('마그마에 닿았어요!','mushroom');}
+    if(s.transition){
+      s.transition=Math.max(0,s.transition-dt);
+      if(!s.transition){
+        const {left,right}=s;
+        loadDribbleLevel(s,s.level+1);
+        Object.assign(s,{left,right});
+      }
+      return;
+    }
+    s.pulse=Math.max(0,s.pulse-dt);
+    const direction=Number(s.right)-Number(s.left)||(s.pulse?s.direction:0);
+    const end=s.pads.at(-1);
+    s.x=clamp(s.x+direction*247*dt,s.r,end.x+end.w+32);
+    if(s.ground!==null){
+      const pad=s.pads[s.ground];
+      if(s.x<pad.x||s.x>pad.x+pad.w)s.ground=null;
+    }
+    if(s.ground===null){
+      const previous=s.y+s.r;
+      s.vy+=800*dt;
+      s.y+=s.vy*dt;
+      if(s.y<s.r){s.y=s.r;s.vy=Math.max(0,s.vy);}
+      const index=s.pads.findIndex(pad=>s.vy>=0&&s.x>=pad.x&&s.x<=pad.x+pad.w&&previous<=pad.y&&s.y+s.r>=pad.y);
+      if(index!==-1){
+        s.ground=index;s.y=s.pads[index].y-s.r;s.vy=0;s.airJump=true;
+        if(index>s.visited){s.score+=100;s.visited=index;notice('+100','gold');}
+        if(index===s.pads.length-1){
+          s.score+=500;
+          if(s.level===platformLayouts.length){s.won=true;s.ended=true;}
+          else{s.transition=.85;notice('다음 단계','gold');}
+        }
+      }
+    }
+    s.camera=dribbleCamera(s);
+    if(s.y+s.r>=478){s.ended=true;notice('마그마에 닿았어요!','mushroom');}
   },
-  draw(ctx,s,img,_,reduced){
+  draw(ctx,s,img,prop,reduced){
     art(ctx,img);
-    ctx.fillStyle='#ff551e21';ctx.fillRect(0,467,W,73);
-    ctx.strokeStyle='#ffe57bbf';ctx.lineWidth=2;
+    ctx.fillStyle='#ff551e32';ctx.fillRect(0,478,W,62);
+    ctx.strokeStyle='#ffe57bbf';ctx.lineWidth=3;
     ctx.beginPath();
-    for(let x=0;x<=W;x+=12){const y=467+(reduced?0:Math.sin(x*.038+s.t*6)*3);if(x===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
+    for(let x=0;x<=W;x+=12){const y=478+(reduced?0:Math.sin(x*.038+s.t*6)*3);if(x===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
     ctx.stroke();
-    if(s.ended)return;
+    const viewLeft=s.bounds?.[0]??0;
+    s.camera=dribbleCamera(s);
+    ctx.save();ctx.translate(viewLeft-s.camera,0);
+    for(const pad of s.pads){
+      if(ready(prop))ctx.drawImage(prop,pad.x-2,pad.y,pad.w+4,Math.min(36,pad.w*.34));
+      else {ctx.fillStyle='#412827';ctx.fillRect(pad.x,pad.y,pad.w,28);}
+      ctx.fillStyle='#ffcb6b';ctx.fillRect(pad.x,pad.y,pad.w,2);
+    }
+    const goal=s.pads.at(-1);
+    const flag=goal.x+goal.w*.66;
+    ctx.fillStyle='#ffe0a0';ctx.fillRect(flag,goal.y-53,4,53);
+    polygon(ctx,'#6ffad5',[[flag+4,goal.y-53],[flag+44,goal.y-46],[flag+4,goal.y-28]]);
+    if(s.ended&&!s.won){ctx.restore();return;}
     const halo=ctx.createRadialGradient(s.x,s.y,5,s.x,s.y,60);
     halo.addColorStop(0,'#ffe79199');halo.addColorStop(1,'#ff9c3300');
     ctx.fillStyle=halo;ctx.fillRect(s.x-60,s.y-60,120,120);
     const gold=ctx.createRadialGradient(s.x-11,s.y-13,2,s.x+4,s.y+4,s.r);
     gold.addColorStop(0,'#fffdd2');gold.addColorStop(.42,'#ffdb5a');gold.addColorStop(.79,'#dd8b12');gold.addColorStop(1,'#9e430a');
     ctx.fillStyle=gold;ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fill();
-    if(s.glow>0&&!reduced)text(ctx,'+1',s.x,s.y-46);
+    if(s.glow>0&&!reduced){ctx.strokeStyle='#fff19a';ctx.lineWidth=3;ctx.beginPath();ctx.arc(s.x,s.y,s.r+6,0,Math.PI*2);ctx.stroke();}
+    ctx.restore();
   },
 };
 

@@ -13,3 +13,7 @@ Square 2x2 atlas of isolated original arcade game logo symbols on truly transpar
 ## western-prop
 
 Single transparent isolated cute original Old West clockwork toy bandit game target. Non-human fully mechanical small dented copper wind-up automaton, boxy torso with visible exposed little cogs and a square brown face with two glowing amber pixels, tall copper brown cowboy hat, brown dusty palette with subtle sepia detail, short stubby robot legs. No weapon no gun no blood. Full figure, centered, hand-crafted wood-and-metal game asset with no background.
+
+## Share cover and thumbnail
+
+`dist/art/share-cover.jpg` also supplies the hub’s 640×336 thumbnail. ImageGen prompt: wide arcade cover with “WILD WEST SNIPER” in two lines of cream and gold pixel lettering; a whimsical clockwork robot peeks between wooden carnival crates in a gold scope ring on the right. Use the western game backdrop as the palette and setting reference.
