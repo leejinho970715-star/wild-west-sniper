@@ -1,5 +1,5 @@
-import { createAudio } from './audio.js';
-import { modes } from './modes.js';
+import { createAudio } from './audio.js?v=arena';
+import { modes } from './modes.js?v=arena';
 
 const get = id => document.getElementById(id);
 const field = get('field');
@@ -16,6 +16,11 @@ let viewLeft = 0;
 let down;
 const background = new Image();
 const prop = new Image();
+const sprites = Object.fromEntries(Object.entries(game.sprites??{}).map(([name,path])=>{
+  const image=new Image();
+  image.src=`./art/${path}`;
+  return [name,image];
+}));
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 background.src = './art/stage.jpg';
 if (game.prop) prop.src = `./art/${game.prop}`;
@@ -31,6 +36,17 @@ let timer;
 try { best = Number(localStorage.getItem(storageKey)) || 0; } catch {}
 
 function fitField() {
+  if (game.fitViewport) {
+    const box = field.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const pixelRatio = Math.min(window.devicePixelRatio || 1,2);
+    const width = Math.round(box.width*pixelRatio);
+    const height = Math.round(box.height*pixelRatio);
+    if (field.width !== width) field.width = width;
+    if (field.height !== height) field.height = height;
+    state.view = { w:box.width/box.height*sceneHeight,h:sceneHeight };
+    return;
+  }
   const width = portrait.matches ? game.portraitWidth : sceneWidth;
   viewLeft = (sceneWidth - width) / 2;
   field.width = width;
@@ -49,6 +65,7 @@ function show(next, heading, summary, button) {
   phase = next;
   document.body.dataset.phase = phase;
   get('overlay').hidden = phase === 'playing';
+  if (game.fitViewport) fitField();
   const titleHeading = get('heading');
   titleHeading.textContent = heading;
   if (heading === title) titleHeading.setAttribute('lang', 'en');
@@ -56,6 +73,7 @@ function show(next, heading, summary, button) {
   get('summary').textContent = summary;
   get('start').textContent = button;
   audio.playing(phase === 'playing');
+  if (phase !== 'playing') audio.engine?.(0,0);
 }
 
 function start() {
@@ -108,12 +126,14 @@ function command(action, point) {
 }
 
 get('instructions').textContent = game.help;
-const controlIcons = { left:'◀', right:'▶', zoom:'⊕', tag:'◎', bounce:'↑', moveLeft:'◀', moveRight:'▶', boost:'↑', hint:'!', pause:'Ⅱ' };
+const controlIcons = { left:'◀', right:'▶', zoom:'⊕', tag:'◎', bounce:'↑', jump:'↟', moveLeft:'◀', moveRight:'▶', boost:'↑', hint:'!', pause:'Ⅱ' };
 const controlButtons = [...game.controls, ['pause', '一時停止']].map(([action, name]) =>
   `<button data-action="${action}" type="button"><span aria-hidden="true">${controlIcons[action]}</span>${name}</button>`).join('');
 const controls = get('controls');
 controls.innerHTML = `<div class="control-keys">${controlButtons}</div><p class="control-hint"><span class="keyboard-hint">${game.hint}</span><span class="touch-hint">${game.touchHint}</span></p>`;
 const hintButton = controls.querySelector('[data-action="hint"]');
+const zoomButton = controls.querySelector('[data-action="zoom"]');
+zoomButton?.setAttribute('aria-pressed','false');
 const held = new Map();
 const isHold = action => action === 'moveLeft' || action === 'moveRight' || action === 'boost';
 function hold(source, action) {
@@ -178,6 +198,7 @@ window.addEventListener('blur',clearHeld);
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 function point(event) {
   const box = field.getBoundingClientRect();
+  if (game.fitViewport) return { x:(event.clientX-box.left)/box.width*state.view.w, y:(event.clientY-box.top)/box.height*state.view.h };
   const scale = Math.min(box.width / field.width, box.height / sceneHeight);
   const dx = (box.width - field.width * scale) / 2;
   const dy = (box.height - sceneHeight * scale) / 2;
@@ -216,17 +237,26 @@ function frame(now) {
   last = now;
   if (phase === 'playing') {
     game.update(state,dt,notify);
+    if (mode === 'race') audio.engine?.(state.speed,state.pace);
     if (hintButton) hintButton.disabled = state.hintUsed;
+    if (zoomButton && zoomButton.getAttribute('aria-pressed') !== String(Boolean(state.zoom))) zoomButton.setAttribute('aria-pressed',String(Boolean(state.zoom)));
     if (state.ended) finish();
     hud();
   }
-  ctx.setTransform(1,0,0,1,0,0);
-  ctx.clearRect(0,0,field.width,sceneHeight);
-  ctx.translate(-viewLeft,0);
-  game.draw(ctx,state,background,prop,reduced);
+  if (game.fitViewport) {
+    if (state.view) {
+      ctx.setTransform(field.width/state.view.w,0,0,field.height/state.view.h,0,0);
+      game.draw(ctx,state,background,prop,reduced,sprites);
+    }
+  } else {
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.translate(-viewLeft,0);
+    game.draw(ctx,state,background,prop,reduced,sprites);
+  }
   requestAnimationFrame(frame);
 }
 portrait.addEventListener('change', fitField);
+if (game.fitViewport) new ResizeObserver(fitField).observe(field);
 fitField();
 hud();
 requestAnimationFrame(frame);
