@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <base href="../">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#10121e">
+  <meta name="description" content="Use your scope to find hidden clockwork outlaws before time runs out.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Wild West Sniper">
+  <meta property="og:description" content="Use your scope to find hidden clockwork outlaws before time runs out.">
+  <meta property="og:url" content="https://leejinho970715-star.github.io/wild-west-sniper/en/">
+  <meta property="og:image" content="https://leejinho970715-star.github.io/wild-west-sniper/art/og.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/png" sizes="48x48" href="./art/icon.png">
+  <link rel="apple-touch-icon" href="./art/logo.png">
+  <link rel="stylesheet" href="./style.css">
+  <title>Wild West Sniper</title>
+<style data-locales>.language-menu{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:8px max(10px,env(safe-area-inset-left));position:relative;z-index:30;color:#fff;background:#19162a;font:14px system-ui,sans-serif}.language-menu a{color:inherit;padding:5px 10px;text-decoration:none;border:1px solid #777187;border-radius:4px;white-space:nowrap}.language-menu [aria-current]{border-color:#aef2dc;color:#aef2dc}.language-menu a:focus-visible{outline:2px solid #fff}#game>.language-menu{position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:max-content;max-width:100%;background:#19162adf}#game:has(>#intro[hidden])>.language-menu{display:none} body:has(>#game)>.language-menu{display:none}</style></head>
+<body data-game="western"><nav class="language-menu" aria-label="Language"><a href="./" lang="ko" hreflang="ko">한국어</a><a href="./en/" lang="en" hreflang="en" aria-current="page">English</a><a href="./ja/" lang="ja" hreflang="ja">日本語</a><a href="./zh/" lang="zh-CN" hreflang="zh-CN">简体中文</a></nav>
+  <main class="shell">
+    <header>
+      <a class="brand" href="./en/"><img src="./art/logo.png" width="48" height="48" alt=""><span>Wild West Sniper</span></a>
+      <div class="utility"><button id="guide-button" type="button">Controls</button><button id="sound" type="button" aria-pressed="false">Sound on</button></div>
+    </header>
+    <section class="cabinet" aria-label="Wild West Sniper">
+      <div class="hud" id="hud"></div>
+      <div class="stage">
+        <canvas id="field" width="960" height="540" tabindex="-1" aria-label="Wild West Sniper"></canvas>
+        <p id="notice" role="status" hidden></p>
+        <section class="overlay" id="overlay">
+          <div class="intro">
+            <img src="./art/logo.png" alt="" width="105" height="105">
+            <h1 id="heading">Wild West Sniper</h1>
+            <p id="summary">Use your scope to find hidden clockwork outlaws before time runs out.</p>
+            <button id="start" class="primary" type="button">Start game</button>
+          </div>
+        </section>
+      </div>
+      <div class="controls" id="controls"></div>
+    </section>
+  </main>
+  <dialog id="guide" aria-labelledby="guide-title">
+    <h2 id="guide-title">Controls</h2><p id="instructions"></p>
+    <form method="dialog"><button type="submit" class="primary">Close</button></form>
+  </dialog>
+  <script type="module" src="./en/game.js"></script>
+</body>
+</html>
