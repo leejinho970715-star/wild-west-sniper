@@ -150,10 +150,12 @@ function release(source) {
 function clearHeld() {
   for (const source of held.keys()) release(source);
 }
+const immediate = new Set(["tag"]);
 controls.addEventListener('click', event => {
   const button = event.target.closest('[data-action]');
   if (!button) return;
   const action = button.dataset.action;
+  if (immediate.has(action) && event.detail > 0) return;
   if (isHold(action)) {
     if (event.detail === 0) command(`${action}Pulse`);
   } else {
@@ -163,7 +165,12 @@ controls.addEventListener('click', event => {
 });
 controls.addEventListener('pointerdown',event => {
   const button = event.target.closest('[data-action]');
-  if (event.button !== 0 || phase !== 'playing' || !isHold(button?.dataset.action)) return;
+  if (event.button !== 0 || phase !== 'playing' || !button) return;
+  if (immediate.has(button.dataset.action)) {
+    command(button.dataset.action);
+    return;
+  }
+  if (!isHold(button.dataset.action)) return;
   button.setPointerCapture(event.pointerId);
   hold(event.pointerId,button.dataset.action);
 });
